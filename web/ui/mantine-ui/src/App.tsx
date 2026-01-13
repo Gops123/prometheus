@@ -33,6 +33,7 @@ import {
   IconFlag,
   IconHeartRateMonitor,
   IconInfoCircle,
+  IconMessageChatbot,
   IconSearch,
   IconServer,
   IconServerCog,
@@ -56,6 +57,7 @@ import TSDBStatusPage from "./pages/TSDBStatusPage";
 import FlagsPage from "./pages/FlagsPage";
 import ConfigPage from "./pages/ConfigPage";
 import AgentPage from "./pages/AgentPage";
+import ChatPage from "./pages/chat/ChatPage";
 import { Suspense } from "react";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeSelector } from "./components/ThemeSelector";
@@ -91,6 +93,13 @@ const mainNavPages = [
     path: "/query",
     icon: <IconSearch style={navIconStyle} />,
     element: <QueryPage />,
+    inAgentMode: false,
+  },
+  {
+    title: "AI Assistant",
+    path: "/chat",
+    icon: <IconMessageChatbot style={navIconStyle} />,
+    element: <ChatPage />,
     inAgentMode: false,
   },
   {
@@ -426,6 +435,14 @@ function App() {
                               element={
                                 <ReadinessWrapper>
                                   <QueryPage />
+                                </ReadinessWrapper>
+                              }
+                            />
+                            <Route
+                              path="/chat"
+                              element={
+                                <ReadinessWrapper>
+                                  <ChatPage />
                                 </ReadinessWrapper>
                               }
                             />

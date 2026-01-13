@@ -32,6 +32,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/grafana/regexp"
@@ -258,6 +259,22 @@ type API struct {
 	codecs []Codec
 
 	featureRegistry features.Collector
+	llmManager      LLMManager
+	llmMutex        sync.RWMutex
+}
+
+// SetLLMManager updates the LLM manager for the API.
+func (api *API) SetLLMManager(llmManager LLMManager) {
+	api.llmMutex.Lock()
+	defer api.llmMutex.Unlock()
+	api.llmManager = llmManager
+}
+
+// getLLMManager safely retrieves the LLM manager.
+func (api *API) getLLMManager() LLMManager {
+	api.llmMutex.RLock()
+	defer api.llmMutex.RUnlock()
+	return api.llmManager
 }
 
 // NewAPI returns an initialized API type.
@@ -299,6 +316,7 @@ func NewAPI(
 	appendMetadata bool,
 	overrideErrorCode OverrideErrorCode,
 	featureRegistry features.Collector,
+	llmManager LLMManager,
 ) *API {
 	a := &API{
 		QueryEngine:       qe,
@@ -329,6 +347,7 @@ func NewAPI(
 		notificationsSub:    notificationsSub,
 		overrideErrorCode:   overrideErrorCode,
 		featureRegistry:     featureRegistry,
+		llmManager:          llmManager,
 
 		remoteReadHandler: remote.NewReadHandler(logger, registerer, q, configFunc, remoteReadSampleLimit, remoteReadConcurrencyLimit, remoteReadMaxBytesInFrame),
 	}
@@ -460,6 +479,13 @@ func (api *API) Register(r *route.Router) {
 
 	r.Get("/alerts", wrapAgent(api.alerts))
 	r.Get("/rules", wrapAgent(api.rules))
+
+	// LLM/Chat APIs
+	r.Post("/chat", wrap(api.chat))
+	r.Get("/chat/history", wrap(api.chatHistory))
+	r.Del("/chat/history", wrap(api.chatClear))
+	r.Get("/chat/validate", wrap(api.validatePromQL))
+	r.Post("/chat/validate", wrap(api.validatePromQL))
 
 	// Admin APIs
 	r.Post("/admin/tsdb/delete_series", wrapAgent(api.deleteSeries))

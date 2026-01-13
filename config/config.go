@@ -276,6 +276,27 @@ var (
 		// For backwards compatibility.
 		LabelNamePreserveMultipleUnderscores: true,
 	}
+
+	// DefaultLLMConfig is the default LLM configuration.
+	DefaultLLMConfig = LLMConfig{
+		Enabled:     false,
+		Provider:    "openai",
+		Model:       "gpt-4",
+		Timeout:     model.Duration(30 * time.Second),
+		MaxTokens:   2000,
+		Temperature: 0.1,
+		RateLimit: LLMRateLimitConfig{
+			RequestsPerMinute: 10,
+			RequestsPerHour:   100,
+		},
+		Privacy: LLMPrivacyConfig{
+			SendMetricNames: true,
+			SendLabelNames:  true,
+			SendValues:      false,
+			MaxMetrics:      1000,
+			MaxLabels:       500,
+		},
+	}
 )
 
 // Config is the top-level configuration for Prometheus's config files.
@@ -292,6 +313,7 @@ type Config struct {
 	RemoteWriteConfigs []*RemoteWriteConfig `yaml:"remote_write,omitempty"`
 	RemoteReadConfigs  []*RemoteReadConfig  `yaml:"remote_read,omitempty"`
 	OTLPConfig         OTLPConfig           `yaml:"otlp,omitempty"`
+	LLMConfig          LLMConfig            `yaml:"llm,omitempty"`
 
 	loaded bool // Certain methods require configuration to use Load validation.
 }
@@ -1715,4 +1737,105 @@ func sanitizeAttributes(attributes []string, adjective string) error {
 		attributes[i] = attr
 	}
 	return err
+}
+
+// LLMConfig configures LLM (Large Language Model) integration for AI-assisted querying.
+type LLMConfig struct {
+	// Enabled indicates if LLM support is enabled
+	Enabled bool `yaml:"enabled"`
+
+	// Provider type (openai, anthropic, azure, ollama)
+	Provider string `yaml:"provider,omitempty"`
+
+	// APIKey for authentication (can reference env var with ${VAR_NAME})
+	APIKey config.Secret `yaml:"api_key,omitempty"`
+
+	// APIEndpoint for custom endpoints
+	APIEndpoint string `yaml:"api_endpoint,omitempty"`
+
+	// Model to use
+	Model string `yaml:"model,omitempty"`
+
+	// Timeout for LLM requests
+	Timeout model.Duration `yaml:"timeout,omitempty"`
+
+	// MaxTokens limit for responses
+	MaxTokens int `yaml:"max_tokens,omitempty"`
+
+	// Temperature for response randomness (0.0-1.0)
+	Temperature float64 `yaml:"temperature,omitempty"`
+
+	// RateLimit configuration
+	RateLimit LLMRateLimitConfig `yaml:"rate_limit,omitempty"`
+
+	// Privacy controls
+	Privacy LLMPrivacyConfig `yaml:"privacy,omitempty"`
+}
+
+// LLMRateLimitConfig defines rate limiting for LLM requests.
+type LLMRateLimitConfig struct {
+	// RequestsPerMinute limits requests per minute
+	RequestsPerMinute int `yaml:"requests_per_minute,omitempty"`
+
+	// RequestsPerHour limits requests per hour
+	RequestsPerHour int `yaml:"requests_per_hour,omitempty"`
+}
+
+// LLMPrivacyConfig controls what data is sent to the LLM.
+type LLMPrivacyConfig struct {
+	// SendMetricNames allows sending metric names
+	SendMetricNames bool `yaml:"send_metric_names,omitempty"`
+
+	// SendLabelNames allows sending label names
+	SendLabelNames bool `yaml:"send_label_names,omitempty"`
+
+	// SendValues allows sending actual metric values (not recommended)
+	SendValues bool `yaml:"send_values,omitempty"`
+
+	// MaxMetrics limits number of metrics sent in context
+	MaxMetrics int `yaml:"max_metrics,omitempty"`
+
+	// MaxLabels limits number of labels sent in context
+	MaxLabels int `yaml:"max_labels,omitempty"`
+}
+
+// UnmarshalYAML implements the yaml.Unmarshaler interface.
+func (c *LLMConfig) UnmarshalYAML(unmarshal func(interface{}) error) error {
+	*c = DefaultLLMConfig
+	type plain LLMConfig
+	if err := unmarshal((*plain)(c)); err != nil {
+		return err
+	}
+
+	if !c.Enabled {
+		return nil
+	}
+
+	// Validate provider
+	validProviders := map[string]bool{
+		"openai":    true,
+		"anthropic": true,
+		"azure":     true,
+		"ollama":    true,
+	}
+	if c.Provider != "" && !validProviders[strings.ToLower(c.Provider)] {
+		return fmt.Errorf("unsupported LLM provider: %s", c.Provider)
+	}
+
+	// Validate API key for cloud providers
+	if c.Provider != "ollama" && c.Provider != "" && string(c.APIKey) == "" {
+		return fmt.Errorf("api_key is required for provider: %s", c.Provider)
+	}
+
+	// Validate temperature
+	if c.Temperature < 0.0 || c.Temperature > 1.0 {
+		return fmt.Errorf("temperature must be between 0.0 and 1.0")
+	}
+
+	// Validate max tokens
+	if c.MaxTokens <= 0 {
+		return fmt.Errorf("max_tokens must be positive")
+	}
+
+	return nil
 }

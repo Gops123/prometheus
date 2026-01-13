@@ -1,0 +1,26 @@
+.messageContainer {
+  display: flex;
+  margin-bottom: 0.5rem;
+}
+
+.userMessage {
+  background: var(--mantine-color-blue-light);
+  margin-left: auto;
+  max-width: 80%;
+}
+
+.assistantMessage {
+  background: var(--mantine-color-gray-1);
+  margin-right: auto;
+  max-width: 85%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .assistantMessage {
+    background: var(--mantine-color-dark-6);
+  }
+  
+  .userMessage {
+    background: var(--mantine-color-blue-9);
+  }
+}

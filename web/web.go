@@ -207,6 +207,9 @@ type LocalStorage interface {
 	api_v1.TSDBAdminStats
 }
 
+// LLMManager provides access to LLM functionality.
+type LLMManager = api_v1.LLMManager
+
 // Handler serves various HTTP endpoints of the Prometheus server.
 type Handler struct {
 	logger *slog.Logger
@@ -224,7 +227,8 @@ type Handler struct {
 	exemplarStorage storage.ExemplarQueryable
 	notifier        *notifier.Manager
 
-	apiV1 *api_v1.API
+	apiV1      *api_v1.API
+	llmManager LLMManager
 
 	router      *route.Router
 	quitCh      chan struct{}
@@ -285,6 +289,7 @@ type Options struct {
 	UseOldUI                   bool
 	EnableLifecycle            bool
 	EnableAdminAPI             bool
+	LLMManager                 LLMManager
 	PageTitle                  string
 	RemoteReadSampleLimit      int
 	RemoteReadConcurrencyLimit int
@@ -402,6 +407,7 @@ func New(logger *slog.Logger, o *Options) *Handler {
 		o.AppendMetadata,
 		nil,
 		o.FeatureRegistry,
+		h.llmManager,
 	)
 
 	if r := o.FeatureRegistry; r != nil {
@@ -903,6 +909,17 @@ func (h *Handler) reload(w http.ResponseWriter, _ *http.Request) {
 	h.reloadCh <- rc
 	if err := <-rc; err != nil {
 		http.Error(w, fmt.Sprintf("failed to reload config: %s", err), http.StatusInternalServerError)
+	}
+}
+
+// SetLLMManager sets the LLM manager for the handler.
+func (h *Handler) SetLLMManager(llmManager LLMManager) {
+	h.mtx.Lock()
+	defer h.mtx.Unlock()
+	h.llmManager = llmManager
+	if h.apiV1 != nil {
+		// Update the API with the new LLM manager
+		h.apiV1.SetLLMManager(llmManager)
 	}
 }
 

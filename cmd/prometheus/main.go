@@ -60,6 +60,7 @@ import (
 
 	"github.com/prometheus/prometheus/config"
 	"github.com/prometheus/prometheus/discovery"
+	"github.com/prometheus/prometheus/llm"
 	"github.com/prometheus/prometheus/model/exemplar"
 	"github.com/prometheus/prometheus/model/histogram"
 	"github.com/prometheus/prometheus/model/labels"
@@ -968,6 +969,9 @@ func main() {
 		cfg.web.Flags[f.Name] = f.Value.String()
 	}
 
+	// Initialize LLM manager (will be set during config reload)
+	cfg.web.LLMManager = nil
+
 	// Depends on cfg.web.ScrapeManager so needs to be after cfg.web.ScrapeManager = scrapeManager.
 	webHandler := web.New(logger.With("component", "web"), &cfg.web)
 
@@ -989,6 +993,44 @@ func main() {
 		}, {
 			name:     "web_handler",
 			reloader: webHandler.ApplyConfig,
+		}, {
+			name: "llm",
+			reloader: func(cfg *config.Config) error {
+				if !cfg.LLMConfig.Enabled {
+					return nil
+				}
+
+				llmConfig := llm.Config{
+					Enabled:     cfg.LLMConfig.Enabled,
+					Provider:    cfg.LLMConfig.Provider,
+					APIKey:      string(cfg.LLMConfig.APIKey),
+					APIEndpoint: cfg.LLMConfig.APIEndpoint,
+					Model:       cfg.LLMConfig.Model,
+					Timeout:     time.Duration(cfg.LLMConfig.Timeout),
+					MaxTokens:   cfg.LLMConfig.MaxTokens,
+					Temperature: cfg.LLMConfig.Temperature,
+					RateLimit: llm.RateLimitConfig{
+						RequestsPerMinute: cfg.LLMConfig.RateLimit.RequestsPerMinute,
+						RequestsPerHour:   cfg.LLMConfig.RateLimit.RequestsPerHour,
+					},
+					Privacy: llm.PrivacyConfig{
+						SendMetricNames: cfg.LLMConfig.Privacy.SendMetricNames,
+						SendLabelNames:  cfg.LLMConfig.Privacy.SendLabelNames,
+						SendValues:      cfg.LLMConfig.Privacy.SendValues,
+						MaxMetrics:      cfg.LLMConfig.Privacy.MaxMetrics,
+						MaxLabels:       cfg.LLMConfig.Privacy.MaxLabels,
+					},
+				}
+
+				llmManager, err := llm.NewManager(llmConfig, localStorage)
+				if err != nil {
+					return fmt.Errorf("failed to initialize LLM manager: %w", err)
+				}
+
+				webHandler.SetLLMManager(llmManager)
+				logger.Info("LLM support enabled", "provider", llmConfig.Provider, "model", llmConfig.Model)
+				return nil
+			},
 		}, {
 			name: "query_engine",
 			reloader: func(cfg *config.Config) error {
