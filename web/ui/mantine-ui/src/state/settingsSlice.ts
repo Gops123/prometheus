@@ -49,6 +49,7 @@ const getPathPrefix = (path: string) => {
 
   const pagePaths = [
     "/query",
+    "/chat",
     "/alerts",
     "/targets",
     "/rules",
