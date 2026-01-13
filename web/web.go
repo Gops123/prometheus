@@ -99,6 +99,7 @@ var oldUIReactRouterServerPaths = []string{
 
 var newUIReactRouterServerPaths = []string{
 	"/alerts",
+	"/chat",
 	"/query", // The old /graph redirects to /query on the server side.
 	"/rules",
 	"/tsdb-status",
